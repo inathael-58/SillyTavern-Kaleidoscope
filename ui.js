@@ -4,12 +4,12 @@ import {
     getPool, ensurePool, savePool, clearPool, getSet, usageOf, removeSetEverywhere,
     timeReady, currentPeriod, boundMissing, randomIds, tagOf,
     listThemes, listBackgrounds, bgThumb, setBgCss, setFromCurrent, newSet, restoreBase,
-    log, note, EXT_URL, bgModuleLoaded, bgInfo, themeOwnsBg,
+    log, note, EXT_URL, bgModuleLoaded, bgInfo, themeOwnsBg, bgFadeMs,
 } from './core.js';
 import { newId, MINUTES, minutesOf } from './engine.js';
 import { pullLatest, serverVersion, isNewer } from './updater.js';
 
-export const VERSION = '1.5.1'; // ให้ตรงกับ manifest.json
+export const VERSION = '1.5.2'; // ให้ตรงกับ manifest.json
 
 const LEVEL_LABEL = { chat: 'แชทนี้', bot: 'บอทนี้', rule: 'กฎสุ่ม', preview: 'ลองใช้' };
 const TAG_LABEL = { '': 'ทั้งคู่', day: 'กลางวัน', night: 'กลางคืน' };
@@ -851,7 +851,7 @@ export async function diagnose() {
     lines.push(`status: level=${status.level || '-'} set=${status.setName || '-'} trigger=${status.trigger}`);
     lines.push(`theme: current=${c.powerUserSettings?.theme} base=${s.baseTheme} applied=${s.appliedTheme || '-'} themes=${listThemes().length}`);
     lines.push(`bg1: ${bg1 ? bg1.style.backgroundImage || '(none)' : 'missing'} ${bg1?.style.getPropertyPriority('background-image') || ''} class=${bg1?.className || ''}`);
-    if (bg1) lines.push(`bg1 computed: ${getComputedStyle(bg1).backgroundImage} · blockedByLock=${bgInfo.blockedByLock} themeBg=${themeOwnsBg(bg1)}`);
+    if (bg1) lines.push(`bg1 computed: ${getComputedStyle(bg1).backgroundImage} · blockedByLock=${bgInfo.blockedByLock} themeBg=${themeOwnsBg(bg1)} fade=${bgFadeMs(bg1)}ms`);
     const pu = c.powerUserSettings || {};
     const mes = document.querySelector('#chat .mes');
     lines.push(`blur: strength=${pu.blur_strength} css=${getComputedStyle(document.documentElement).getPropertyValue('--blurStrength').trim() || '-'} fastUI=${document.body.classList.contains('no-blur')} chat_display=${pu.chat_display}`);

@@ -457,15 +457,41 @@ function loadImage(url) {
     });
 }
 
+/**
+ * เวลาที่ #bg1 ใช้เฟดภาพเก่าเป็นภาพใหม่ (ms) — ST ตั้ง transition ของ background-image ไว้ราว 0.375 วินาที
+ * ธีมอาจตั้งเองให้ยาวกว่านี้ จึงอ่านจากค่าที่เบราว์เซอร์คำนวณแล้ว
+ */
+export function bgFadeMs(el = document.getElementById('bg1')) {
+    if (!el) return 0;
+    const cs = getComputedStyle(el);
+    const list = (v) => String(v || '').split(',').map(x => x.trim());
+    const time = (v) => (v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000) || 0;
+    const durs = list(cs.transitionDuration).map(time);
+    const dels = list(cs.transitionDelay).map(time);
+    let ms = 0;
+    list(cs.transitionProperty).forEach((p, i) => {
+        if (p === 'all' || p.startsWith('background')) {
+            ms = Math.max(ms, (durs[i % durs.length] || 0) + (dels[i % dels.length] || 0));
+        }
+    });
+    return Math.min(ms, 5000);
+}
+
 async function repaintAfterImages() {
     const seq = ++repaintSeq;
     repaintBlur();
+    const el = document.getElementById('bg1');
     const urls = [...themeImageUrls()];
-    const bg = /url\(["']?(.*?)["']?\)/.exec(document.getElementById('bg1')?.style.backgroundImage || '')?.[1];
+    const bg = /url\(["']?(.*?)["']?\)/.exec(el?.style.backgroundImage || '')?.[1];
     if (bg) urls.push(bg);
-    if (!urls.length) return;
-    await Promise.race([Promise.allSettled(urls.map(loadImage)), new Promise(r => setTimeout(r, 8000))]);
-    if (seq === repaintSeq) repaintBlur();
+    // วาดพื้นเบลอใหม่หลัง "ทั้งรูปโหลดเสร็จ และ #bg1 เฟดจบ" — ถ้าวาดตอนยังเฟดอยู่ WebKit จะจำเฟรมกลางทาง
+    // (ซึ่งยังเป็นภาพเก่าเกือบทั้งภาพ) ไว้ใต้ข้อความ · เห็นชัดตอนเปลี่ยนเป็น BG โปร่งใส เพราะรูป 1 พิกเซลโหลดเสร็จทันที
+    const fade = new Promise(r => setTimeout(r, bgFadeMs(el) + 60));
+    const loads = urls.length
+        ? Promise.race([Promise.allSettled(urls.map(loadImage)), new Promise(r => setTimeout(r, 8000))])
+        : null;
+    await Promise.all([fade, loads]);
+    if (seq === repaintSeq) requestAnimationFrame(() => { if (seq === repaintSeq) repaintBlur(); });
 }
 
 async function apply(set, level, why = {}) {
