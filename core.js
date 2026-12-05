@@ -315,6 +315,29 @@ async function stBackgrounds() {
 }
 export const bgModuleLoaded = () => !!bgModule?.background_settings;
 
+// Tauri Tavern บนมือถือวาด BG ซ้ำอีกชั้นที่ฝั่ง native ใต้ WebView และอัปเดตชั้นนั้นเฉพาะตอนที่
+// เรียก applyWindowBackdrop() ของมันเอง — เราเขียน #bg1 ตรง ๆ ชั้น native จึงค้างภาพเดิม
+// แล้วโผล่ให้เห็นเมื่อ BG ใหม่โปร่งใส (__transparent.png) → แจ้งให้มันอ่าน #bg1 ใหม่ทุกครั้งที่เราเปลี่ยน
+// (มีเฉพาะใน Tauri Tavern · ST ปกติไม่มีไฟล์นี้ จึงไม่ import)
+let ttBackdrop = null;
+let ttBackdropTried = false;
+async function ttWindowBackdrop() {
+    if (ttBackdropTried) return ttBackdrop;
+    ttBackdropTried = true;
+    if (!window.__TAURITAVERN__) return null;
+    try {
+        ttBackdrop = await import('../../../window-backdrop.js');
+    } catch (err) {
+        note('warn', `import window-backdrop.js ไม่ได้: ${err?.message || err}`);
+    }
+    return ttBackdrop;
+}
+export const ttBackdropLoaded = () => typeof ttBackdrop?.applyWindowBackdrop === 'function';
+
+function publishTtBackdrop() {
+    try { ttBackdrop?.applyWindowBackdrop?.(); } catch (err) { note('warn', `applyWindowBackdrop: ${err?.message || err}`); }
+}
+
 let bgSnapshot = null;
 
 function stBaseBg() {
@@ -368,7 +391,7 @@ function applyTheme(set) {
 }
 
 async function applyBg(set, level) {
-    await stBackgrounds();
+    await Promise.all([stBackgrounds(), ttWindowBackdrop()]);
     const el = document.getElementById('bg1');
     if (!el) return false;
     if (bgSnapshot === null) bgSnapshot = el.style.backgroundImage || '';
@@ -390,6 +413,8 @@ async function applyBg(set, level) {
     const changed = el.style.backgroundImage !== before;
     bgInfo.themeBg = themeOwnsBg(el);
     setFitting(useOwn && !bgInfo.themeBg ? set.fitting : '');
+    // เรียกทุกครั้ง แม้ภาพไม่เปลี่ยน: ธีมใหม่อาจมี/เลิกมี BG ในตัว หรือการวางภาพเปลี่ยน (มันกันส่งซ้ำเอง)
+    publishTtBackdrop();
     return changed;
 }
 
@@ -457,15 +482,41 @@ function loadImage(url) {
     });
 }
 
+/**
+ * เวลาที่ #bg1 ใช้เฟดภาพเก่าเป็นภาพใหม่ (ms) — ST ตั้ง transition ของ background-image ไว้ราว 0.375 วินาที
+ * ธีมอาจตั้งเองให้ยาวกว่านี้ จึงอ่านจากค่าที่เบราว์เซอร์คำนวณแล้ว
+ */
+export function bgFadeMs(el = document.getElementById('bg1')) {
+    if (!el) return 0;
+    const cs = getComputedStyle(el);
+    const list = (v) => String(v || '').split(',').map(x => x.trim());
+    const time = (v) => (v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000) || 0;
+    const durs = list(cs.transitionDuration).map(time);
+    const dels = list(cs.transitionDelay).map(time);
+    let ms = 0;
+    list(cs.transitionProperty).forEach((p, i) => {
+        if (p === 'all' || p.startsWith('background')) {
+            ms = Math.max(ms, (durs[i % durs.length] || 0) + (dels[i % dels.length] || 0));
+        }
+    });
+    return Math.min(ms, 5000);
+}
+
 async function repaintAfterImages() {
     const seq = ++repaintSeq;
     repaintBlur();
+    const el = document.getElementById('bg1');
     const urls = [...themeImageUrls()];
-    const bg = /url\(["']?(.*?)["']?\)/.exec(document.getElementById('bg1')?.style.backgroundImage || '')?.[1];
+    const bg = /url\(["']?(.*?)["']?\)/.exec(el?.style.backgroundImage || '')?.[1];
     if (bg) urls.push(bg);
-    if (!urls.length) return;
-    await Promise.race([Promise.allSettled(urls.map(loadImage)), new Promise(r => setTimeout(r, 8000))]);
-    if (seq === repaintSeq) repaintBlur();
+    // วาดพื้นเบลอใหม่หลัง "ทั้งรูปโหลดเสร็จ และ #bg1 เฟดจบ" — ถ้าวาดตอนยังเฟดอยู่ WebKit จะจำเฟรมกลางทาง
+    // (ซึ่งยังเป็นภาพเก่าเกือบทั้งภาพ) ไว้ใต้ข้อความ · เห็นชัดตอนเปลี่ยนเป็น BG โปร่งใส เพราะรูป 1 พิกเซลโหลดเสร็จทันที
+    const fade = new Promise(r => setTimeout(r, bgFadeMs(el) + 60));
+    const loads = urls.length
+        ? Promise.race([Promise.allSettled(urls.map(loadImage)), new Promise(r => setTimeout(r, 8000))])
+        : null;
+    await Promise.all([fade, loads]);
+    if (seq === repaintSeq) requestAnimationFrame(() => { if (seq === repaintSeq) repaintBlur(); });
 }
 
 async function apply(set, level, why = {}) {
