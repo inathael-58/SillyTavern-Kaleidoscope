@@ -315,6 +315,29 @@ async function stBackgrounds() {
 }
 export const bgModuleLoaded = () => !!bgModule?.background_settings;
 
+// Tauri Tavern บนมือถือวาด BG ซ้ำอีกชั้นที่ฝั่ง native ใต้ WebView และอัปเดตชั้นนั้นเฉพาะตอนที่
+// เรียก applyWindowBackdrop() ของมันเอง — เราเขียน #bg1 ตรง ๆ ชั้น native จึงค้างภาพเดิม
+// แล้วโผล่ให้เห็นเมื่อ BG ใหม่โปร่งใส (__transparent.png) → แจ้งให้มันอ่าน #bg1 ใหม่ทุกครั้งที่เราเปลี่ยน
+// (มีเฉพาะใน Tauri Tavern · ST ปกติไม่มีไฟล์นี้ จึงไม่ import)
+let ttBackdrop = null;
+let ttBackdropTried = false;
+async function ttWindowBackdrop() {
+    if (ttBackdropTried) return ttBackdrop;
+    ttBackdropTried = true;
+    if (!window.__TAURITAVERN__) return null;
+    try {
+        ttBackdrop = await import('../../../window-backdrop.js');
+    } catch (err) {
+        note('warn', `import window-backdrop.js ไม่ได้: ${err?.message || err}`);
+    }
+    return ttBackdrop;
+}
+export const ttBackdropLoaded = () => typeof ttBackdrop?.applyWindowBackdrop === 'function';
+
+function publishTtBackdrop() {
+    try { ttBackdrop?.applyWindowBackdrop?.(); } catch (err) { note('warn', `applyWindowBackdrop: ${err?.message || err}`); }
+}
+
 let bgSnapshot = null;
 
 function stBaseBg() {
@@ -368,7 +391,7 @@ function applyTheme(set) {
 }
 
 async function applyBg(set, level) {
-    await stBackgrounds();
+    await Promise.all([stBackgrounds(), ttWindowBackdrop()]);
     const el = document.getElementById('bg1');
     if (!el) return false;
     if (bgSnapshot === null) bgSnapshot = el.style.backgroundImage || '';
@@ -390,6 +413,8 @@ async function applyBg(set, level) {
     const changed = el.style.backgroundImage !== before;
     bgInfo.themeBg = themeOwnsBg(el);
     setFitting(useOwn && !bgInfo.themeBg ? set.fitting : '');
+    // เรียกทุกครั้ง แม้ภาพไม่เปลี่ยน: ธีมใหม่อาจมี/เลิกมี BG ในตัว หรือการวางภาพเปลี่ยน (มันกันส่งซ้ำเอง)
+    publishTtBackdrop();
     return changed;
 }
 

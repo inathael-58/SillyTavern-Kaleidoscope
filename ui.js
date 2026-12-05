@@ -4,7 +4,7 @@ import {
     getPool, ensurePool, savePool, clearPool, getSet, usageOf, removeSetEverywhere,
     timeReady, currentPeriod, boundMissing, randomIds, tagOf,
     listThemes, listBackgrounds, bgThumb, setBgCss, setFromCurrent, newSet, restoreBase,
-    log, note, EXT_URL, bgModuleLoaded, bgInfo, themeOwnsBg, bgFadeMs,
+    log, note, EXT_URL, bgModuleLoaded, ttBackdropLoaded, bgInfo, themeOwnsBg, bgFadeMs,
 } from './core.js';
 import { newId, MINUTES, minutesOf } from './engine.js';
 import { pullLatest, serverVersion, isNewer } from './updater.js';
@@ -857,7 +857,7 @@ export async function diagnose() {
     lines.push(`blur: strength=${pu.blur_strength} css=${getComputedStyle(document.documentElement).getPropertyValue('--blurStrength').trim() || '-'} fastUI=${document.body.classList.contains('no-blur')} chat_display=${pu.chat_display}`);
     lines.push(`blur tint: ui=${pu.blur_tint_color} user=${pu.user_mes_blur_tint_color} bot=${pu.bot_mes_blur_tint_color}`);
     if (mes) { const cs = getComputedStyle(mes); lines.push(`.mes: backdrop=${cs.backdropFilter || cs.webkitBackdropFilter || '-'} bg=${cs.backgroundColor}`); }
-    lines.push(`st lock: ${c.chatMetadata?.custom_background || '-'} · bgModule=${bgModuleLoaded()}`);
+    lines.push(`st lock: ${c.chatMetadata?.custom_background || '-'} · bgModule=${bgModuleLoaded()} · tauri=${!!window.__TAURITAVERN__} ttBackdrop=${ttBackdropLoaded()}`);
     lines.push('log:');
     lines.push(...log.slice(-20).map(x => '  ' + x));
     return lines.join('\n');
