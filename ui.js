@@ -4,12 +4,12 @@ import {
     getPool, ensurePool, savePool, clearPool, getSet, usageOf, removeSetEverywhere,
     timeReady, currentPeriod, boundMissing, randomIds, tagOf,
     listThemes, listBackgrounds, bgThumb, setBgCss, setFromCurrent, newSet, restoreBase,
-    log, note, EXT_URL, bgModuleLoaded, ttBackdropLoaded, bgInfo, themeOwnsBg, bgFadeMs,
+    log, note, EXT_URL, bgModuleLoaded, ttBackdropLoaded, bgInfo, themeOwnsBg, bgFadeMs, repaintPending,
 } from './core.js';
 import { newId, MINUTES, minutesOf } from './engine.js';
 import { pullLatest, serverVersion, isNewer } from './updater.js';
 
-export const VERSION = '1.5.2'; // ให้ตรงกับ manifest.json
+export const VERSION = '1.5.3'; // ให้ตรงกับ manifest.json
 
 const LEVEL_LABEL = { chat: 'แชทนี้', bot: 'บอทนี้', rule: 'กฎสุ่ม', preview: 'ลองใช้' };
 const TAG_LABEL = { '': 'ทั้งคู่', day: 'กลางวัน', night: 'กลางคืน' };
@@ -74,6 +74,8 @@ export function renderDrawer() {
       <label class="checkbox_label"><input type="checkbox" id="kls_lock"><span>เคารพ BG ที่ล็อกกับแชท</span></label>
       <small class="kls-hint">BG ที่ล็อกด้วยปุ่มล็อกของ ST ชนะเซทจากบอทและกฎสุ่ม แต่แพ้เซทที่ผูกกับแชทนี้</small>
       <label class="checkbox_label"><input type="checkbox" id="kls_notify"><span>แจ้งเตือนเมื่อเปลี่ยนเซท</span></label>
+      <label class="checkbox_label"><input type="checkbox" id="kls_blur"><span>วาดพื้นเบลอใหม่หลังเปลี่ยนเซท</span></label>
+      <small class="kls-hint">ช่วยให้ blur บน iPhone ไม่ค้างภาพเก่า · ถ้า blur หายหลังเปลี่ยนเซท ลองปิด</small>
       <div class="kls-foot">
         <div class="menu_button kls-btn" id="kls_update"><i class="fa-solid fa-cloud-arrow-down"></i><span>ดึงเวอร์ชันล่าสุด</span></div>
         <div class="menu_button kls-btn" id="kls_diag"><i class="fa-solid fa-stethoscope"></i><span>ตรวจสอบ</span></div>
@@ -102,6 +104,9 @@ export function renderDrawer() {
     });
     $root.find('#kls_notify').prop('checked', s.notify).on('change', function () {
         s.notify = this.checked; save();
+    });
+    $root.find('#kls_blur').prop('checked', s.blurRepaint !== false).on('change', function () {
+        s.blurRepaint = this.checked; save();
     });
     $root.find('#kls_open').on('click', () => openManager());
     $root.find('#kls_reroll').on('click', rerollNow);
@@ -856,7 +861,11 @@ export async function diagnose() {
     const mes = document.querySelector('#chat .mes');
     lines.push(`blur: strength=${pu.blur_strength} css=${getComputedStyle(document.documentElement).getPropertyValue('--blurStrength').trim() || '-'} fastUI=${document.body.classList.contains('no-blur')} chat_display=${pu.chat_display}`);
     lines.push(`blur tint: ui=${pu.blur_tint_color} user=${pu.user_mes_blur_tint_color} bot=${pu.bot_mes_blur_tint_color}`);
-    if (mes) { const cs = getComputedStyle(mes); lines.push(`.mes: backdrop=${cs.backdropFilter || cs.webkitBackdropFilter || '-'} bg=${cs.backgroundColor}`); }
+    if (mes) {
+        const cs = getComputedStyle(mes);
+        lines.push(`.mes: backdrop=${cs.backdropFilter || '-'} webkit=${cs.webkitBackdropFilter || '-'} bg=${cs.backgroundColor} cv=${cs.contentVisibility || '-'}`);
+    }
+    lines.push(`blur repaint: ${s.blurRepaint !== false ? 'on' : 'off'} pending=${repaintPending()} · chat surface=${document.getElementById('chat')?.dataset.ttChatSurface || '-'} · visible=${document.visibilityState}`);
     lines.push(`st lock: ${c.chatMetadata?.custom_background || '-'} · bgModule=${bgModuleLoaded()} · tauri=${!!window.__TAURITAVERN__} ttBackdrop=${ttBackdropLoaded()}`);
     lines.push('log:');
     lines.push(...log.slice(-20).map(x => '  ' + x));

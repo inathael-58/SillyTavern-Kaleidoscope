@@ -30,6 +30,7 @@ const DEFAULTS = {
     respectChatBgLock: true,
     liveTime: true,     // เปลี่ยนทันทีเมื่อถึงรอบเวลา/ข้ามกลางวัน-กลางคืน ขณะแชทเปิดค้าง
     notify: false,
+    blurRepaint: true,  // วาดพื้นเบลอใหม่หลังเปลี่ยนเซท (แก้ blur ค้างบน Safari/iPhone) · ปิดได้ถ้าทำให้ blur หาย
     sets: [],
     characters: {},     // 'char:<avatar>' | 'group:<id>' → bound { enabled, entries: [{ setId }] }
     rule: null,         // กฎการเปลี่ยนเซท (ระดับล่างสุด + ความถี่ของทุกระดับ)
@@ -459,13 +460,20 @@ function modeOf() {
 let nudged = false;
 let repaintSeq = 0;
 
+// ถอดคลาสด้วย setTimeout ด้วย: WKWebView (Tauri Tavern / แอปบน iPhone) หยุด requestAnimationFrame
+// ระหว่างที่หน้าไม่แสดง ถ้ารอแต่ rAF คลาสอาจค้าง แล้ว backdrop-filter ถูกปิดทั้งหน้าจนกว่าจะกลับมาแสดง
+let repaintTimer = 0;
 function repaintBlur() {
     const b = document.body;
-    if (!b) return;
+    if (!b || settings().blurRepaint === false) return;
+    const done = () => { clearTimeout(repaintTimer); b.classList.remove('kls-repaint'); };
     b.classList.add('kls-repaint');
     void b.offsetHeight;
-    requestAnimationFrame(() => requestAnimationFrame(() => b.classList.remove('kls-repaint')));
+    clearTimeout(repaintTimer);
+    repaintTimer = setTimeout(done, 120);
+    requestAnimationFrame(() => requestAnimationFrame(done));
 }
+export const repaintPending = () => !!document.body?.classList.contains('kls-repaint');
 
 /** รูปที่ custom CSS ของธีมใช้ (ไม่รวมฟอนต์และ @import) */
 export function themeImageUrls(css = document.getElementById('custom-style')?.textContent || '') {
@@ -503,6 +511,7 @@ export function bgFadeMs(el = document.getElementById('bg1')) {
 }
 
 async function repaintAfterImages() {
+    if (settings().blurRepaint === false) return;
     const seq = ++repaintSeq;
     repaintBlur();
     const el = document.getElementById('bg1');
