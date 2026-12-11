@@ -566,23 +566,29 @@ export function onStatus(fn) { listeners.add(fn); return () => listeners.delete(
 // แชทที่เปิดอยู่ล่าสุด — "เปิดแชท" นับเฉพาะตอนเข้าแชทที่ต่างจากแชทนี้
 // null = เพิ่งโหลดหน้า (ใช้ค่าที่จำไว้ใน settings) · '' = อยู่หน้าแรก/ไม่มีแชทเปิดอยู่
 let lastOpened = null;
+// ตัดสินครั้งแรกหลังโหลดหน้าแล้วหรือยัง — ครั้งแรกตามรอบเวลาที่ผ่านไประหว่างปิด ST ได้ (start) ครั้งต่อไปเปิดแชทไม่สุ่ม
+let started = false;
 
 /**
  * ตัดสินแล้วใส่เซท
- * @param {'open'|'refresh'|'tick'|'force'} trigger
+ * @param {'open'|'refresh'|'tick'|'force'} trigger · open ครั้งแรกหลังโหลดหน้ากลายเป็น start
  */
 export async function evaluate(trigger = 'refresh') {
     const s = settings();
     if (!s.enabled) return null;
     try {
         const sc = scope();
-        if (trigger === 'open') trigger = openTrigger(sc.chatKey);
+        if (trigger === 'open') {
+            trigger = openTrigger(sc.chatKey);
+            if (!started) trigger = 'start';
+        }
+        started = true;
         // tick: เปลี่ยนได้เฉพาะตอนข้ามกลางวัน/กลางคืน → ไม่ได้ตั้งเวลาไว้ก็ไม่มีอะไรต้องตรวจ
         // ลองเซทอยู่ → ลองต่อจนกว่าจะเข้าแชทใหม่ ไม่ให้รอบเวลามาทับ
         if (trigger === 'tick' && status.level === 'preview') return null;
 
         const res = resolveLevels(levelList(sc), resolveOpts(trigger));
-        if (res?.rolled) setState(res.level, sc, res.state);
+        if (res?.rolled || res?.stamped) setState(res.level, sc, res.state);
 
         const set = res ? getSet(res.setId) : null;
         const prevKey = `${status.level}|${status.setId}`;

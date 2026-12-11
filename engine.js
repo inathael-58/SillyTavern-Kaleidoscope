@@ -17,10 +17,12 @@
 //   state     ที่สุ่มได้ล่าสุดของระดับนั้น { setId, bucket, pk, at } · pk = จุดเริ่มช่วงกลางวัน/กลางคืน
 //
 // trigger
-//   open     เปิดแชท — สุ่มใหม่ถ้าข้ามรอบเวลา/กลางวัน-กลางคืนไปแล้ว
-//   tick     ตรวจเวลาขณะแชทเปิดค้าง (ตัวเลือก "เปลี่ยนทันที") — เหมือน open
+//   open     เปิดแชท — ไม่สุ่มใหม่ (คงของเดิมถ้ายังใช้ได้) · รอบที่ค้างตอนแชท/บอทนี้ไม่ได้เปิด นับใหม่จากตอนนี้
+//   start    ตัดสินครั้งแรกหลังโหลดหน้า — สุ่มใหม่ถ้าข้ามรอบเวลา/กลางวัน-กลางคืนไปแล้วระหว่างที่ปิด ST อยู่
+//   tick     ตรวจเวลาขณะ ST เปิดอยู่ (ตัวเลือก "เปลี่ยนทันที") — เหมือน start
 //   refresh  ผู้ใช้แก้การตั้งค่า — คงของเดิมถ้ายังใช้ได้
 //   force    ผู้ใช้กดสุ่มใหม่
+// เซทเดิมใช้ไม่ได้แล้ว (ถูกเอาออก / ไม่ตรงกลางวัน-กลางคืน) → เลือกใหม่ทุก trigger
 
 export const MINUTES = Object.freeze([15, 30, 60, 360, 720, 1440]);
 export const DEFAULT_MINUTES = 30;
@@ -138,7 +140,8 @@ function pick(items, rng) {
  * @param {boolean} opts.useTags ระดับนี้ดูแท็กกลางวัน/กลางคืนไหม
  * @param {null | { period: string, start: number }} opts.period
  * @param {(id: string) => string} opts.tagOf
- * @returns {null | { setId: string, state: object, rolled: boolean, changed: boolean, aware: boolean }}
+ * @returns {null | { setId: string, state: object, rolled: boolean, stamped?: boolean, changed: boolean, aware: boolean }}
+ *   stamped = ไม่ได้สุ่มใหม่ แต่ state เปลี่ยน (ต้องบันทึก)
  */
 export function resolveIds(ids, state, { rule = defaultRule(), useTags = false, period = null, tagOf = () => '', now = new Date(), trigger = 'open', rng = Math.random } = {}) {
     if (!ids.length) return null;
@@ -153,13 +156,21 @@ export function resolveIds(ids, state, { rule = defaultRule(), useTags = false, 
     // manual: เซทเดิมยังอยู่ในรายการ (แม้ไม่ตรงกลางวัน/กลางคืนแล้ว) ก็คงไว้ จนกว่าผู้ใช้จะกดสุ่ม
     const prevOk = !!prev && (manual ? ids.includes(prev) : list.includes(prev));
 
+    const timed = trigger === 'tick' || trigger === 'start';
     let keep = false;
     if (prevOk && trigger !== 'force') {
-        // open/tick: สุ่มใหม่เมื่อข้ามรอบเวลาหรือข้ามกลางวัน/กลางคืน (รหัสรอบรวม pk ไว้แล้ว)
-        // refresh: ของเดิมยังใช้ได้ ก็คงไว้
-        keep = manual || trigger === 'refresh' || state?.bucket === bucket;
+        // tick/start: สุ่มใหม่เมื่อข้ามรอบเวลาหรือข้ามกลางวัน/กลางคืน (รหัสรอบรวม pk ไว้แล้ว)
+        // open/refresh: ของเดิมยังใช้ได้ ก็คงไว้ — เปิดแชทไม่ใช่เหตุให้สุ่มใหม่
+        keep = manual || !timed || state?.bucket === bucket;
     }
-    if (keep) return { setId: prev, state, rolled: false, changed: false, aware };
+    if (keep) {
+        // open: state ของแชท/บอทนี้ค้างรอบเก่าไว้ตั้งแต่ตอนที่ไม่ได้เปิด → นับรอบใหม่จากตอนนี้
+        // ไม่งั้น tick ถัดไป (ไม่เกิน 30 วินาที) จะสุ่มใหม่ทันทีหลังเปิดแชท
+        if (trigger === 'open' && !manual && state?.bucket !== bucket) {
+            return { setId: prev, state: { ...state, bucket, pk }, rolled: false, stamped: true, changed: false, aware };
+        }
+        return { setId: prev, state, rolled: false, changed: false, aware };
+    }
 
     let candidates = list;
     if (rule.noRepeat !== false && prev && list.length > 1) candidates = list.filter(id => id !== prev);

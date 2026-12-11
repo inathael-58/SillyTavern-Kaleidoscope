@@ -139,7 +139,7 @@ test('interval buckets start at 0:00 on the real clock', () => {
     assert.notEqual(bucketFor(r24, at(23, 59)), bucketFor(r24, at(0, 0, 27)));
 });
 
-test('interval: same slot keeps; next slot re-rolls on open and on tick, not on refresh', () => {
+test('interval: same slot keeps; next slot re-rolls on tick and start, not on open or refresh', () => {
     const r = rule({ minutes: 60 });
     const ids = ['b1', 'b2'];
     const r1 = resolveIds(ids, null, opts({ rule: r, now: at(10, 5), rng: () => 0 }));
@@ -152,9 +152,29 @@ test('interval: same slot keeps; next slot re-rolls on open and on tick, not on 
     assert.notEqual(tick.setId, r1.setId);
     const refresh = resolveIds(ids, r1.state, opts({ rule: r, now: at(11, 5), trigger: 'refresh' }));
     assert.equal(refresh.setId, r1.setId);
-    const r4 = resolveIds(ids, r1.state, opts({ rule: r, now: at(11, 5), rng: () => 0 }));
-    assert.equal(r4.rolled, true);
-    assert.notEqual(r4.setId, r1.setId);
+    const start = resolveIds(ids, r1.state, opts({ rule: r, now: at(11, 5), trigger: 'start', rng: () => 0 }));
+    assert.equal(start.rolled, true); // เปิด ST หลังเลยรอบ → เปลี่ยนตอนโหลดหน้า
+    assert.notEqual(start.setId, r1.setId);
+    // เปิดแชทหลังเลยรอบ → ไม่สุ่ม แต่นับรอบใหม่จากตอนนี้ tick ถัดไปในรอบเดียวกันจึงไม่เปลี่ยน
+    const open = resolveIds(ids, r1.state, opts({ rule: r, now: at(11, 5), rng: () => 0 }));
+    assert.deepEqual([open.rolled, open.stamped, open.setId], [false, true, r1.setId]);
+    assert.equal(open.state.at, r1.state.at);
+    const after = resolveIds(ids, open.state, opts({ rule: r, now: at(11, 30), trigger: 'tick', rng: () => 0 }));
+    assert.equal(after.rolled, false);
+    const next = resolveIds(ids, open.state, opts({ rule: r, now: at(12, 0), trigger: 'tick', rng: () => 0 }));
+    assert.equal(next.rolled, true);
+});
+
+test('open: a kept set in the same slot is not re-saved; a set that no longer fits is replaced', () => {
+    const r = rule({ minutes: 60 });
+    const r1 = resolveIds(['b1', 'b2'], null, opts({ rule: r, now: at(10, 5), rng: () => 0 }));
+    const same = resolveIds(['b1', 'b2'], r1.state, opts({ rule: r, now: at(10, 40) }));
+    assert.deepEqual([same.rolled, !!same.stamped], [false, false]);
+    // เซทกลางวันตอนกลางคืน (ตั้งเวลาไว้) → เลือกใหม่แม้เป็นการเปิดแชท
+    const ids = ['d1', 'n1'];
+    const d = resolveIds(ids, null, opts({ rule: r, useTags: true, now: at(10), period: periodAt(DN, at(10)), rng: () => 0 }));
+    const n = resolveIds(ids, d.state, opts({ rule: r, useTags: true, now: at(20), period: periodAt(DN, at(20)) }));
+    assert.equal(n.setId, 'n1');
 });
 
 test('interval 12h + day/night: changes at slot edges and at day/night edges', () => {
@@ -168,8 +188,8 @@ test('interval 12h + day/night: changes at slot edges and at day/night edges', (
     // 19:00 ยังรอบ 12:00–24:00 แต่เข้ากลางคืนแล้ว → เปิดแชทได้เซทกลางคืน
     const r2 = resolveIds(ids, r1.state, o(19, { rng: () => 0 }));
     assert.equal(TAGS[r2.setId], 'night');
-    // ตี 1 รอบใหม่ (00:00) กลางคืนเดิม → สุ่มเซทกลางคืนใหม่
-    const r3 = resolveIds(ids, r2.state, opts({ rule: r, useTags: true, now: at(1, 0, 27), period: periodAt(DN, at(1, 0, 27)), rng: () => 0 }));
+    // ตี 1 รอบใหม่ (00:00) กลางคืนเดิม → ถึงรอบ (tick) สุ่มเซทกลางคืนใหม่
+    const r3 = resolveIds(ids, r2.state, opts({ rule: r, useTags: true, trigger: 'tick', now: at(1, 0, 27), period: periodAt(DN, at(1, 0, 27)), rng: () => 0 }));
     assert.equal(r3.rolled, true);
     assert.equal(TAGS[r3.setId], 'night');
 });
