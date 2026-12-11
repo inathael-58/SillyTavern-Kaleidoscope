@@ -1,6 +1,6 @@
 # Kaleidoscope — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Kaleidoscope` (public) · SillyTavern extension · version **1.5.4** · default branch `main` · handoff written 2026-12-09.
+Repo `inathael-58/SillyTavern-Kaleidoscope` (public) · SillyTavern extension · version **1.5.5** · default branch `main` · handoff written 2026-12-09.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -43,6 +43,7 @@ Tells TauriTavern's native backdrop about BG changes. Slash `/kal-open`, `/kal-r
 
 ## Latest changes (newest first)
 
+- 2026-12-11 Opening a chat never re-rolls; a stale slot is restarted from the open, catch-up happens at page load (v1.5.5)
 - 2026-12-11 Reroll says why the look did not change; check ST really switched the theme (v1.5.4)
 - 2026-12-06 Blur repaint: never leave blur off, and allow turning it off (v1.5.3)
 - 2026-12-05 Tell Tauri Tavern's native backdrop about BG changes

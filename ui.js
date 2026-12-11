@@ -9,7 +9,7 @@ import {
 import { newId, MINUTES, minutesOf } from './engine.js';
 import { pullLatest, serverVersion, isNewer } from './updater.js';
 
-export const VERSION = '1.5.4'; // ให้ตรงกับ manifest.json
+export const VERSION = '1.5.5'; // ให้ตรงกับ manifest.json
 
 const LEVEL_LABEL = { chat: 'แชทนี้', bot: 'บอทนี้', rule: 'กฎสุ่ม', preview: 'ลองใช้' };
 const TAG_LABEL = { '': 'ทั้งคู่', day: 'กลางวัน', night: 'กลางคืน' };
@@ -242,7 +242,7 @@ function offPeriodReason() {
         ? 'กด สุ่มธีมใหม่ ในเมนูไม้กายสิทธิ์เพื่อเปลี่ยน (โหมดกดเอง)'
         : settings().liveTime
         ? 'กำลังจะเปลี่ยนในไม่ช้า'
-        : 'จะเปลี่ยนตอนเปิดแชทครั้งถัดไป (หรือเปิด “เปลี่ยนทันทีเมื่อถึงรอบ” ในแท็บกฎการเปลี่ยน)';
+        : 'จะเปลี่ยนตอนเปิด SillyTavern ครั้งถัดไป (หรือเปิด “เปลี่ยนทันทีเมื่อถึงรอบ” ในแท็บกฎการเปลี่ยน)';
     if (status.level === 'chat' || status.level === 'bot') {
         if (boundMissing(status.level)) return `ตอนนี้เป็น${now} แต่${LEVEL_LABEL[status.level]}ผูกไว้แต่เซท${TAG_LABEL[tag]} จึงชนะกฎเวลา`;
         return `ตอนนี้เป็น${now}แล้ว · ${waiting}`;
@@ -623,7 +623,7 @@ ${dnBox}
   <div class="kls-subhead">เปลี่ยนเซททุก</div>
   ${minSeg}
   <label class="checkbox_label"><input type="checkbox" data-rule="liveTime" ${s.liveTime ? 'checked' : ''}><span>เปลี่ยนทันทีเมื่อถึงรอบ</span></label>
-  <small class="kls-hint">ขณะแชทเปิดค้าง (รวมตอนข้ามกลางวัน/กลางคืน) · ปิดไว้ = รอเปลี่ยนตอนเปิดแชทครั้งถัดไปหลังถึงรอบ</small>`}
+  <small class="kls-hint">ขณะ SillyTavern เปิดอยู่ (รวมตอนข้ามกลางวัน/กลางคืน) · ปิดไว้ = รอเปลี่ยนตอนเปิด SillyTavern ครั้งถัดไปหลังถึงรอบ · เปิดแชทไม่ทำให้สุ่มใหม่</small>`}
   <div class="kls-subhead">${r.manual ? 'กดสุ่มแล้วเลือกจาก' : 'กฎสุ่มเลือกจาก'}</div>
   ${dnSeg}
   <label class="checkbox_label"><input type="checkbox" data-rule="noRepeat" ${r.noRepeat ? 'checked' : ''}><span>ไม่ซ้ำเซทเดิมติดกัน</span></label>
