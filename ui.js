@@ -4,12 +4,12 @@ import {
     getPool, ensurePool, savePool, clearPool, getSet, usageOf, removeSetEverywhere,
     timeReady, currentPeriod, boundMissing, randomIds, tagOf,
     listThemes, listBackgrounds, bgThumb, setBgCss, setFromCurrent, newSet, restoreBase,
-    log, note, EXT_URL, bgModuleLoaded, ttBackdropLoaded, bgInfo, themeOwnsBg, bgFadeMs, repaintPending,
+    log, note, EXT_URL, bgModuleLoaded, ttBackdropLoaded, bgInfo, applyInfo, themeOwnsBg, bgFadeMs, repaintPending,
 } from './core.js';
 import { newId, MINUTES, minutesOf } from './engine.js';
 import { pullLatest, serverVersion, isNewer } from './updater.js';
 
-export const VERSION = '1.5.3'; // ให้ตรงกับ manifest.json
+export const VERSION = '1.5.4'; // ให้ตรงกับ manifest.json
 
 const LEVEL_LABEL = { chat: 'แชทนี้', bot: 'บอทนี้', rule: 'กฎสุ่ม', preview: 'ลองใช้' };
 const TAG_LABEL = { '': 'ทั้งคู่', day: 'กลางวัน', night: 'กลางคืน' };
@@ -138,13 +138,29 @@ export async function rerollNow() {
         const prev = status.setId;
         const res = await evaluate('force');
         if (!res) { toastr.info('ยังไม่มีเซทที่ใช้ได้ตอนนี้ · กด จัดการเซท เพื่อตั้งค่า', 'Kaleidoscope'); return; }
-        const name = getSet(res.setId)?.name || '';
+        const set = getSet(res.setId);
+        const name = set?.name || '';
         const from = { chat: 'แชทนี้', bot: 'บอทนี้', rule: 'กฎสุ่ม' }[res.level] || '';
+        const unchanged = res.setId !== prev && sameLookReason(set);
         if (res.setId === prev) toastr.info(`${from}มีเซทเดียว: ${name}`, 'Kaleidoscope', { timeOut: 2500 });
+        else if (unchanged) toastr.warning(`ได้เซท ${esc(name)} แต่หน้าตาไม่เปลี่ยน: ${unchanged}`, 'Kaleidoscope', { timeOut: 8000 });
         else if (!settings().notify) toastr.success(`${name} · จาก${from}`, 'Kaleidoscope', { timeOut: 2500 });
     } finally {
         rerolling = false;
     }
+}
+
+/**
+ * เซทเปลี่ยนแต่ทั้งธีมและ BG ที่มองเห็นไม่เปลี่ยน → เหตุผล ('' = หน้าตาเปลี่ยนแล้ว)
+ * BG ที่ธีมมีในตัวทับ BG ของเซท จึงไม่นับว่าเห็นการเปลี่ยน BG
+ */
+function sameLookReason(set) {
+    if (applyInfo.themeChanged || (applyInfo.bgChanged && !bgInfo.themeBg)) return '';
+    if (applyInfo.themeMissing) return `ไม่พบธีม “${esc(set?.theme)}” ใน ST แล้ว (ถูกลบหรือเปลี่ยนชื่อ) · แก้ธีมของเซทนี้ได้ที่ จัดการเซท`;
+    if (applyInfo.themeFailed) return `ST ไม่ยอมสลับเป็นธีม “${esc(applyInfo.target)}” · ลองเลือกธีมนี้เองใน ST ดูว่าใช้ได้ไหม`;
+    if (bgInfo.blockedByLock) return 'BG ของแชทนี้ถูกล็อกไว้ด้วยปุ่มล็อกของ ST จึงใช้ BG ที่ล็อกแทน และเซทนี้ใช้ธีมเดียวกับเซทก่อน · ปลดล็อก BG หรือปิด “เคารพ BG ที่ล็อกกับแชท”';
+    if (bgInfo.themeBg) return 'ธีมนี้มี BG ในตัวซึ่งทับ BG ของเซท และเซทนี้ใช้ธีมเดียวกับเซทก่อน';
+    return 'เซทนี้ใช้ธีมและ BG เดียวกับเซทก่อน';
 }
 
 // ---------------------------------------------------------------- ดึงเวอร์ชัน
