@@ -373,6 +373,12 @@ function switchTheme(name) {
     } finally {
         applyingTheme = false;
     }
+    // ST เปลี่ยน power_user.theme ในตัวจัดการ change ของ #themes · ไม่เปลี่ยน = ST ไม่ได้ใส่ธีมนี้
+    const now = ctx().powerUserSettings?.theme;
+    if (now !== undefined && now !== name) {
+        note('warn', `สลับธีมไม่สำเร็จ: ต้องการ "${name}" แต่ ST ยังใช้ "${now}"`);
+        return false;
+    }
     return true;
 }
 
@@ -388,7 +394,13 @@ function applyTheme(set) {
     if (set?.theme && !wanted) note('warn', `เซท "${set.name}" ใช้ธีม "${set.theme}" ที่ไม่มีแล้ว`);
     const target = wanted || s.baseTheme;
     s.appliedTheme = wanted;
-    return !!target && target !== cur && switchTheme(target);
+    applyInfo.themeMissing = !!set?.theme && !wanted;
+    applyInfo.themeFailed = false;
+    if (!target || target === cur) return false;
+    const ok = switchTheme(target);
+    applyInfo.themeFailed = !ok;
+    applyInfo.target = target;
+    return ok;
 }
 
 async function applyBg(set, level) {
@@ -444,6 +456,12 @@ export function themeOwnsBg(el = document.getElementById('bg1')) {
 
 /** ผลการใส่ BG ล่าสุด (ใช้แสดงสถานะ/ตรวจสอบ) · themeBg = ธีมใช้ BG ที่ฝังมาในตัว */
 export const bgInfo = { blockedByLock: false, themeBg: false };
+
+/**
+ * ผลการใส่เซทล่าสุด — ใช้บอกผู้ใช้ตอนกดสุ่มว่าหน้าตาเปลี่ยนจริงไหม
+ * themeChanged/bgChanged = เปลี่ยนจริง · themeMissing = ธีมของเซทไม่มีใน ST แล้ว · themeFailed = ST ไม่ยอมสลับเป็นธีม target
+ */
+export const applyInfo = { themeChanged: false, bgChanged: false, themeMissing: false, themeFailed: false, target: '' };
 
 export const status = { level: '', setId: '', setName: '', mode: '', period: '', at: 0, trigger: '', note: '' };
 
@@ -531,6 +549,8 @@ async function repaintAfterImages() {
 async function apply(set, level, why = {}) {
     const themeChanged = applyTheme(set);
     const bgChanged = await applyBg(set, level);
+    applyInfo.themeChanged = themeChanged;
+    applyInfo.bgChanged = bgChanged;
     if (themeChanged || bgChanged || !nudged) { nudged = true; repaintAfterImages(); }
     Object.assign(status, {
         level, setId: set?.id || '', setName: set?.name || '', mode: why.mode || '', period: why.period || '',
